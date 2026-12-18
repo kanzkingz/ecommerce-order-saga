@@ -1,0 +1,103 @@
+# Everything in one command:  docker compose up --build   ->  shop http://localhost:3000, admin http://localhost:3100
+# Infra only (for `pnpm dev`):  docker compose up -d mongodb redis rabbitmq
+x-backend: &backend
+  restart: unless-stopped
+  depends_on:
+    mongodb: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+
+services:
+  mongodb:
+    image: mongo:8
+    ports: ["27018:27017"] # 27018 on the host to avoid clashing with a local mongod
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 })"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6380:6379"] # 6380 on the host to avoid clashing with a local redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    # 5673/15673 on the host to avoid clashing with a local rabbitmq
+    ports: ["5673:5672", "15673:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 20
+
+  auth-service:
+    <<: *backend
+    build: { context: ., dockerfile: docker/nest.Dockerfile, args: { APP: auth-service } }
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      MONGO_URL: mongodb://mongodb:27017
+      JWT_SECRET: ${JWT_SECRET:-change-me-dev-only}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+
+  inventory-service:
+    <<: *backend
+    build: { context: ., dockerfile: docker/nest.Dockerfile, args: { APP: inventory-service } }
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      MONGO_URL: mongodb://mongodb:27017
+
+  payment-service:
+    <<: *backend
+    build: { context: ., dockerfile: docker/nest.Dockerfile, args: { APP: payment-service } }
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      MONGO_URL: mongodb://mongodb:27017
+
+  order-service:
+    <<: *backend
+    build: { context: ., dockerfile: docker/nest.Dockerfile, args: { APP: order-service } }
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      MONGO_URL: mongodb://mongodb:27017
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      INVENTORY_SERVICE_HOST: inventory-service
+      PAYMENT_SERVICE_HOST: payment-service
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+
+  api-gateway:
+    build: { context: ., dockerfile: docker/nest.Dockerfile, args: { APP: api-gateway } }
+    restart: unless-stopped
+    depends_on: [auth-service, inventory-service, order-service, payment-service]
+    ports: ["4000:4000"]
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      JWT_SECRET: ${JWT_SECRET:-change-me-dev-only}
+      AUTH_SERVICE_HOST: auth-service
+      INVENTORY_SERVICE_HOST: inventory-service
+      ORDER_SERVICE_HOST: order-service
+      CORS_ORIGIN: http://localhost:3000,http://localhost:3100
+
+  web:
+    build: { context: ., dockerfile: docker/web.Dockerfile, args: { APP: web } }
+    restart: unless-stopped
+    depends_on: [api-gateway]
+    ports: ["3000:3000"]
+    environment:
+      API_URL: http://api-gateway:4000/api
+
+  dashboard-web:
+    build: { context: ., dockerfile: docker/web.Dockerfile, args: { APP: dashboard-web } }
+    restart: unless-stopped
+    depends_on: [api-gateway]
+    ports: ["3100:3000"]
+    environment:
+      API_URL: http://api-gateway:4000/api
+
+volumes:
+  mongo-data:

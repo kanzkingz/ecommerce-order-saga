@@ -1,0 +1,24 @@
+{
+  "name": "ecommerce-order-saga",
+  "private": true,
+  "version": "1.0.0",
+  "description": "E-commerce with an Order Saga: Next.js + NestJS microservices (TCP + RabbitMQ + Redis Pub/Sub) + MongoDB",
+  "scripts": {
+    "install:all": "pnpm install",
+    "build:shared": "pnpm --filter @shop/shared build",
+    "build:all": "pnpm build:shared && pnpm --filter auth-service build && pnpm --filter inventory-service build && pnpm --filter order-service build && pnpm --filter payment-service build && pnpm --filter api-gateway build && pnpm --filter web build && pnpm --filter dashboard-web build",
+    "typecheck": "pnpm build:shared && for a in auth-service inventory-service order-service payment-service api-gateway web dashboard-web; do (cd apps/$a && npx tsc --noEmit -p .) || exit 1; done && echo 'typecheck OK'",
+    "infra:up": "docker compose up -d mongodb redis rabbitmq",
+    "infra:down": "docker compose down",
+    "dev": "pnpm build:shared && concurrently -k -n auth,inventory,order,payment,gateway,web,dashboard -c magenta,blue,cyan,gray,yellow,green,red \"pnpm --filter auth-service start:dev\" \"pnpm --filter inventory-service start:dev\" \"pnpm --filter order-service start:dev\" \"pnpm --filter payment-service start:dev\" \"pnpm --filter api-gateway start:dev\" \"pnpm --filter web dev\" \"pnpm --filter dashboard-web dev\"",
+    "tabs": "bash scripts/open-terminals.sh",
+    "tabs:backend": "bash scripts/open-terminals.sh backend",
+    "tabs:frontend": "bash scripts/open-terminals.sh frontend",
+    "test:concurrency": "node scripts/concurrency-test.mjs",
+    "test:saga": "node scripts/saga-test.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "packageManager": "pnpm@9.15.9"
+}

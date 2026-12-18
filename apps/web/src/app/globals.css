@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f7f5f0;
+  --card: #ffffff;
+  --ink: #1d1b2e;
+  --muted: #6d6a80;
+  --brand: #2f6f5e;
+  --brand-ink: #ffffff;
+  --line: rgb(29 27 46 / 0.1);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
